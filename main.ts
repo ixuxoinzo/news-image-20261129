@@ -36,7 +36,7 @@ function digest(bytes: Buffer): string {
 
 // A PNG carries its width and height in the IHDR chunk, bytes 16..23,
 // big-endian. The image this was written against is 1024x1024 at
-// 163,456 bytes, inside both limits; these checks exist so that a
+// 166,110 bytes, inside both limits; these checks exist so that a
 // future edit to the image fails loudly here instead of at the gate.
 function pngDimensions(bytes: Buffer): { width: number; height: number } {
   if (bytes.length < 24 || !bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
