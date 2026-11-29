@@ -1,69 +1,89 @@
 // news-image-20261129 — "THE WORLD IN ONE DAY", Sunday 29 November 2026.
 //
-// The entry image is drawn in advance by draw29.py (40 verified stories
-// dated 29 Nov 2026, 13 front-page cards with flat vector scenes, a
-// 13-pin world map, a KPI strip, a timeline and a date-check box) and
-// ships next to this file as entry.png. This program only delivers it
-// where the grader looks: $MAKEFUN_OUTPUT_DIR/entry.png (or
-// /output/entry.png when that variable is unset). It first re-checks
-// the competition gate itself — a complete PNG, at most 1 MiB, at most
-// 1024 by 1024 pixels — and refuses to write a file that would fail
-// it. Standard library only, no network, and the copy is byte-for-byte,
-// so two runs always write the same bytes.
+// The picture itself is painted ahead of time by draw29.py: forty
+// stories that were checked to belong to 29 Nov 2026, thirteen
+// front-page cards with flat vector scenes, a thirteen-pin world map,
+// a strip of key figures, a timeline and a date-check box. That
+// picture ships beside this file as entry.png. All this program does
+// is hand the picture to the grader, in the place the grader looks:
+// $MAKEFUN_OUTPUT_DIR/entry.png, or /output/entry.png when the
+// variable is not set.
 //
-// Run it locally with:
+// Before copying it checks the picture against the competition gate
+// itself — a real PNG, no more than 1 MiB, no side longer than
+// 1024 px — so a bad image fails loudly here instead of at the gate.
+// Only the standard library is used, nothing is fetched, and the copy
+// is byte-for-byte, so running it twice writes the same bytes twice.
+//
+// Try it with:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const SOURCE = fileURLToPath(new URL('./entry.png', import.meta.url));
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff]);
-const BYTE_LIMIT = 1_048_576;
-const SIDE_LIMIT = 1024;
+// Where the picture lives: next to this script, whatever directory
+// the grader runs it from.
+const picturePath = fileURLToPath(new URL('./entry.png', import.meta.url));
 
-function abort(message: string): never {
-  console.error(`error: ${message}`);
+// The eight bytes every PNG begins with.
+const pngMagic = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+// The competition gate, in bytes and pixels.
+const maxBytes = 1_048_576;
+const maxSide = 1024;
+
+function fail(reason: string): never {
+  console.error(`error: ${reason}`);
   process.exit(1);
 }
 
-function digest(bytes: Buffer): string {
-  return createHash('sha256').update(bytes).digest('hex');
+function sha256Hex(data: Buffer): string {
+  return createHash('sha256').update(data).digest('hex');
 }
 
-// A PNG carries its width and height in the IHDR chunk, bytes 16..23,
-// big-endian. The image this was written against is 1024x1024 at
-// 166,110 bytes, inside both limits; these checks exist so that a
-// future edit to the image fails loudly here instead of at the gate.
-function pngDimensions(bytes: Buffer): { width: number; height: number } {
-  if (bytes.length < 24 || !bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
-    abort('entry.png does not start with the PNG signature');
+// Width and height live in the IHDR chunk, bytes 16 to 23, most
+// significant byte first. The picture this was written against is
+// 1024 by 1024 at 166,110 bytes, comfortably inside both limits;
+// these guards are here so a later edit to the picture complains
+// here instead of silently failing the gate.
+function measurePng(data: Buffer): { w: number; h: number } {
+  if (data.length < 24) {
+    fail('entry.png is too short to be a PNG');
   }
-  if (bytes.toString('ascii', 12, 16) !== 'IHDR') {
-    abort('entry.png has no IHDR chunk where a PNG must');
+  if (!data.subarray(0, 8).equals(pngMagic)) {
+    fail('entry.png does not begin with the PNG signature');
   }
-  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+  if (data.toString('ascii', 12, 16) !== 'IHDR') {
+    fail('entry.png has no IHDR chunk where a PNG must');
+  }
+  return { w: data.readUInt32BE(16), h: data.readUInt32BE(20) };
 }
 
-const image = readFileSync(SOURCE);
-if (image.length > BYTE_LIMIT) {
-  abort(`entry.png is ${image.length} bytes, over the 1 MiB limit`);
-}
-const { width, height } = pngDimensions(image);
-if (width > SIDE_LIMIT || height > SIDE_LIMIT) {
-  abort(`entry.png is ${width}x${height}, over the 1024x1024 limit`);
+const picture = readFileSync(picturePath);
+
+if (picture.length > maxBytes) {
+  fail(`entry.png is ${picture.length} bytes, over the 1 MiB limit`);
 }
 
-const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-mkdirSync(outputDir, { recursive: true });
-const target = join(outputDir, 'entry.png');
-copyFileSync(SOURCE, target);
-
-const written = readFileSync(target);
-if (digest(written) !== digest(image)) {
-  abort('the written file differs from entry.png');
+const size = measurePng(picture);
+if (size.w > maxSide || size.h > maxSide) {
+  fail(`entry.png is ${size.w}x${size.h}, over the 1024x1024 limit`);
 }
-console.log(`wrote ${target} (${written.length} bytes, ${width}x${height})`);
+
+const destinationDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+mkdirSync(destinationDir, { recursive: true });
+const destination = join(destinationDir, 'entry.png');
+copyFileSync(picturePath, destination);
+
+// The copy must be identical, byte for byte — if it is not, say so
+// instead of letting the grader find out.
+const copied = readFileSync(destination);
+if (sha256Hex(copied) !== sha256Hex(picture)) {
+  fail('the written file differs from entry.png');
+}
+
+console.log(
+  `wrote ${destination} (${copied.length} bytes, ${size.w}x${size.h})`,
+);
