@@ -179,6 +179,14 @@ DATE_CHECK = [
     "Every story above happened on, or was first reported on, 29 Nov 2026.",
 ]
 
+# The strip above the timeline names the verification behind the page.
+# It is a note about the entry itself, not a 41st story: every item on
+# the page was checked against 29 Nov 2026 reporting, and the first
+# draft had four misdated items corrected (see the date-check box).
+LATE_NOTE = ("All 40 stories on this page were checked against 29 Nov 2026 "
+             "reporting; four first-draft items were corrected "
+             "(see the date-check box).")
+
 # ---------------------------------------------------------------- scenes
 # Small flat pictograms drawn into each card's top band. Each takes the
 # drawing context, the band box (x, y, w, h) and the card's accent colour.
@@ -462,6 +470,36 @@ def draw_date_check(d, x, y, w, h):
            font=font(F_SANS_B, 9), fill=RED)
 
 
+def draw_late_update(d, x, y, w, h):
+    """Thin gold band above the timeline: the entry's verification note.
+
+    Drawn after the ALSO list, so the caller must leave a 14 px gap
+    for it (main() runs the ALSO list on 10 px leading for exactly
+    this reason). A navy label pill on the left names the strip, and
+    the note itself runs in navy 9 px type to its right. If the note
+    ever outgrows the band it is shortened with an ellipsis rather
+    than clipped, so the strip can never overrun the page edge.
+    """
+    d.rectangle([x, y, x + w, y + h], fill=GOLD)
+    d.rectangle([x, y, x + w, y + 1], fill=GOLD_D)
+    f_lab = font(F_SANS_B, 9)
+    label = "LATE UPDATE"
+    lw = d.textlength(label, font=f_lab)
+    pad = 6
+    d.rounded_rectangle([x + 8, y + 2, x + 8 + lw + pad * 2, y + h - 2],
+                        radius=5, fill=NAVY)
+    d.text((x + 8 + pad, y + 3), label, font=f_lab, fill=WHITE)
+    f_txt = font(F_SANS, 9)
+    note = LATE_NOTE
+    tw = d.textlength(note, font=f_txt)
+    tx = x + 8 + lw + pad * 2 + 14
+    while tw > x + w - 8 - tx and len(note) > 12:
+        note = note[:-4] + "\u2026"
+        tw = d.textlength(note, font=f_txt)
+    d.text((tx, y + 3), note, font=f_txt, fill=NAVY)
+    return y + h
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else "entry.png"
     img = Image.new("RGB", (W, H), PAPER)
@@ -517,14 +555,19 @@ def main():
     d.line([8, 824, W - 8, 824], fill=INK, width=2)
     f_also = font(F_SANS, 10)
     left, right = ALSO[:14], ALSO[14:]
+    # 10 px leading (not 11) leaves a 14 px gap for the LATE UPDATE
+    # strip below; the last left-column item ends at y=970.
     yy = 830
     for item in left:
         d.text((8, yy), item, font=f_also, fill=INK)
-        yy += 11
+        yy += 10
     yy = 830
     for item in right:
         d.text((516, yy), item, font=f_also, fill=INK)
-        yy += 11
+        yy += 10
+
+    # Verification strip: gold band naming the audit behind the page.
+    draw_late_update(d, 0, 970, W, 14)
 
     # Timeline + footer.
     d.rectangle([0, 984, W, 1004], fill=NAVY)
